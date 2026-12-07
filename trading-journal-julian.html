@@ -16847,6 +16847,28 @@ body[data-jmb-view="start"] .start-today-grid{grid-template-columns:1fr !importa
 .settings-autobackup-row strong{display:block; font-size:13.5px; color:var(--ui-text);}
 .settings-autobackup-row small{display:block; font-size:12px; color:var(--ui-text-muted); margin-top:3px; max-width:520px;}
 .settings-autobackup-btns{display:flex; gap:8px; flex-wrap:wrap;}
+
+/* [2026.12.07] Entry-Karten: Kamera oben rechts (Bild groß), Aufklapp-Pfeil unten rechts neben dem Namen */
+.entry-grid .entry-card .entry-card-zoom{
+  position:absolute; top:8px; right:8px; z-index:3; width:30px; height:30px; padding:0; border-radius:50%;
+  display:flex; align-items:center; justify-content:center; cursor:pointer;
+  background:color-mix(in srgb,var(--ui-surface) 78%,transparent); color:var(--ui-text);
+  border:1px solid var(--ui-border-strong); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+  opacity:.9; transition:opacity .2s, transform .2s, background .2s, border-color .2s;
+}
+.entry-grid .entry-card .entry-card-zoom:hover,
+.entry-grid .entry-card .entry-card-zoom:focus-visible{opacity:1; transform:scale(1.06); border-color:var(--ui-accent); color:var(--ui-accent); outline:none;}
+.entry-grid .entry-card .entry-card-overlay{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+.entry-grid .entry-card .entry-card-overlay-text{min-width:0;}
+.entry-grid .entry-card .entry-card-expand{
+  position:static; flex:0 0 auto; width:26px; height:26px; border-radius:50%;
+  background:transparent; border:1px solid var(--ui-border-strong); color:var(--ui-text-muted);
+  backdrop-filter:none; -webkit-backdrop-filter:none; transition:border-color .2s, color .2s, background .2s;
+}
+.entry-grid .entry-card .entry-card-expand:hover,
+.entry-grid .entry-card .entry-card-expand.expanded{border-color:var(--ui-accent); color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 10%,transparent);}
+.entry-grid .entry-card .entry-card-expand-icon{font-size:15px;}
+.entry-grid{align-items:start;} /* Aufklappen einer Karte zieht die anderen nicht mehr in die Länge */
 :root{--jdd-page-bg:var(--bg,#050505)}
 /* =========================================================================
    [2026.12.07] DEEP DIVE (aus Rich Hub v34.1, S27) · Journal-Brücke
@@ -17472,7 +17494,7 @@ html:not([data-uiscale="100"]) #jdd{zoom:var(--jmb-ui-scale,1);--jmb-vfix:var(--
 // HEUTIGE Datum setzen (Format JJJJ.MM.TT) — das war schon zweimal vergessen worden.
 // Diese Zeile IMMER als Erstes prüfen, bevor irgendetwas anderes an trading-journal.html
 // bearbeitet wird, egal wie klein die eigentliche Änderung ist.
-const APP_VERSION = "2026.12.07-deepdive-sicherung"; // [Momo-Einbau 2026.10.01]
+const APP_VERSION = "2026.12.07-entry-karten"; // [Momo-Einbau 2026.10.01]
 
 const DEFAULT_CONFIG = {
   markets:      ["XAUUSD","GBPUSD","DAX","BTCUSD","EURUSD"],
@@ -33690,6 +33712,18 @@ function wireStrategie(){
   // Kleiner Pfeil pro Karte: klappt die Kurz-Kriterien platzsparend auf/zu, OHNE das
   // große Detail-Modal zu öffnen (daher eigener Klick-Handler + stopPropagation).
   // Jede Karte klappt unabhängig von den anderen — mehrere können gleichzeitig offen sein.
+  // [2026.12.07] Kamera oben rechts: Entry-Bild groß anzeigen (Lightbox, Doppelklick = Vollbild)
+  document.querySelectorAll("[data-entryzoom]").forEach(btn=>{
+    btn.addEventListener("click", (e)=>{
+      e.preventDefault();
+      e.stopPropagation();
+      const model = ENTRY_MODELS[btn.dataset.entryzoom];
+      if(model && model.img) openLightbox(model.img);
+    });
+  });
+  document.querySelectorAll("[data-entryexpand], [data-entryzoom]").forEach(btn=>{
+    btn.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" ") e.stopPropagation(); });
+  });
   document.querySelectorAll("[data-entryexpand]").forEach(btn=>{
     btn.addEventListener("click", (e)=>{
       e.preventDefault();
@@ -33773,14 +33807,19 @@ function renderStrategie(){
     <div class="section-title" id="strat-entries">Entry-Arten</div>
     <div class="entry-grid">${ENTRY_MODEL_LIST.map(e => `
       <div class="entry-card">
-        <button type="button" class="entry-card-expand" data-entryexpand="${e.key}" aria-expanded="false" title="Kurzübersicht ein-/ausblenden">
-          <span class="entry-card-expand-icon">›</span>
+        <button type="button" class="entry-card-zoom" data-entryzoom="${e.key}" aria-label="${e.name} – Bild vergrößern" title="Bild vergrößern">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/></svg>
         </button>
-        <div class="entry-card-image" data-entryopen="${e.key}" tabindex="0" role="button" aria-label="${e.name} — Details anzeigen">
+        <div class="entry-card-image" data-entryopen="${e.key}" tabindex="0" role="button" aria-label="${e.name} — Deep Dive öffnen">
           <img src="${e.img}" alt="${e.name}" loading="lazy">
           <div class="entry-card-overlay">
-            <div class="entry-card-name">${e.name}</div>
-            <div class="entry-card-tap-hint">Antippen für Deep Dive</div>
+            <div class="entry-card-overlay-text">
+              <div class="entry-card-name">${e.name}</div>
+              <div class="entry-card-tap-hint">Antippen für Deep Dive</div>
+            </div>
+            <button type="button" class="entry-card-expand" data-entryexpand="${e.key}" aria-expanded="false" aria-controls="entrySummary_${e.key}" title="Kurz-Kriterien ein-/ausblenden">
+              <span class="entry-card-expand-icon">›</span>
+            </button>
           </div>
         </div>
         <div class="entry-card-summary" id="entrySummary_${e.key}">
