@@ -16869,6 +16869,14 @@ body[data-jmb-view="start"] .start-today-grid{grid-template-columns:1fr !importa
 .entry-grid .entry-card .entry-card-expand.expanded{border-color:var(--ui-accent); color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 10%,transparent);}
 .entry-grid .entry-card .entry-card-expand-icon{font-size:15px;}
 .entry-grid{align-items:start;} /* Aufklappen einer Karte zieht die anderen nicht mehr in die Länge */
+
+/* [2026.12.07] Trade-Liste: Bearbeiten nur als Symbol, gleich groß wie Löschen, nebeneinander */
+.trade-card .trade-actions{flex-wrap:nowrap; align-items:center; gap:6px;}
+.trade-card .trade-actions .trade-act{width:32px !important; height:32px !important; min-height:0 !important; padding:0 !important; font-size:14px; line-height:1; flex:0 0 32px;}
+.btn-icon-edit{display:inline-flex; align-items:center; justify-content:center; cursor:pointer; background:var(--ui-surface); color:var(--ui-text); border:1px solid var(--ui-border-strong); border-radius:8px; transition:background .18s, color .18s, border-color .18s;}
+.btn-icon-edit:hover{border-color:var(--ui-accent); color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 10%,transparent);}
+html[data-feel="soft"]:not(#_sf) .btn-icon-edit{border:0; border-radius:999px; background:color-mix(in srgb,var(--ui-text) 8%,transparent);}
+html[data-feel="soft"]:not(#_sf) .btn-icon-edit:hover{background:color-mix(in srgb,var(--ui-accent) 18%,transparent); color:var(--ui-accent);}
 :root{--jdd-page-bg:var(--bg,#050505)}
 /* =========================================================================
    [2026.12.07] DEEP DIVE (aus Rich Hub v34.1, S27) · Journal-Brücke
@@ -17407,21 +17415,20 @@ html:not([data-uiscale="100"]) #jdd{zoom:var(--jmb-ui-scale,1);--jmb-vfix:var(--
         <div class="backup-hub-drive">
           <div class="backup-hub-drive-head">
             <div>
-              <strong>Google Drive</strong>
-              <small id="backupBoardDriveState">Nicht verbunden</small>
+              <strong>Ordner-Sicherung</strong>
+              <small id="backupBoardDriveState">Kein Ordner gewählt</small>
             </div>
             <span class="backup-hub-drive-dot" aria-hidden="true"></span>
           </div>
 
           <div class="backup-hub-drive-disconnected" id="backupHubDriveDisconnected">
-            <button type="button" class="backup-hub-drive-primary" id="backupBoardDriveConnectBtn">Drive verbinden</button>
+            <button type="button" class="backup-hub-drive-primary" id="backupBoardDriveConnectBtn">Ordner wählen</button>
           </div>
 
           <div class="backup-hub-drive-connected" id="backupHubDriveConnected" hidden>
             <div class="backup-hub-drive-actions">
               <button type="button" class="backup-hub-drive-primary" id="backupBoardDriveSaveBtn">Jetzt sichern</button>
-              <button type="button" id="backupBoardDriveLoadBtn">Laden</button>
-              <button type="button" class="danger-soft" id="backupBoardDriveDisconnectBtn">Trennen</button>
+              <button type="button" id="backupBoardDriveLoadBtn">Aus Ordner laden</button>
             </div>
           </div>
         </div>
@@ -17494,7 +17501,7 @@ html:not([data-uiscale="100"]) #jdd{zoom:var(--jmb-ui-scale,1);--jmb-vfix:var(--
 // HEUTIGE Datum setzen (Format JJJJ.MM.TT) — das war schon zweimal vergessen worden.
 // Diese Zeile IMMER als Erstes prüfen, bevor irgendetwas anderes an trading-journal.html
 // bearbeitet wird, egal wie klein die eigentliche Änderung ist.
-const APP_VERSION = "2026.12.07-entry-karten"; // [Momo-Einbau 2026.10.01]
+const APP_VERSION = "2026.12.07-ordner-sicherung"; // [Momo-Einbau 2026.10.01]
 
 const DEFAULT_CONFIG = {
   markets:      ["XAUUSD","GBPUSD","DAX","BTCUSD","EURUSD"],
@@ -24242,6 +24249,22 @@ const ThemeSignature = window.ThemeSignature = (() => {
 })();
 
 function refreshBackupHubDriveUi(){
+  // [2026.12.07] zeigt jetzt die Ordner-Sicherung (Google Drive ist abgeschaltet)
+  if(!JOURNAL_DRIVE_ENABLED){
+    if(!window.JournalFolderBackup) return;
+    const f=window.JournalFolderBackup.status();
+    const on=f.configured;
+    const dis=document.getElementById("backupHubDriveDisconnected"), con=document.getElementById("backupHubDriveConnected");
+    const st=document.getElementById("backupBoardDriveState"), wrap=document.querySelector(".backup-hub-drive");
+    if(dis) dis.hidden=on; if(con) con.hidden=!on;
+    if(wrap) wrap.classList.toggle("connected",on&&f.permission==="granted"&&!f.conflict);
+    if(st) st.textContent=!f.supported?"Nur in Chrome/Edge am Computer"
+      : !on?"Kein Ordner gewählt"
+      : f.conflict?"⚠ Pausiert – im Ordner mehr Trades"
+      : f.permission!=="granted"?"Erlaubnis beim nächsten Klick"
+      : f.lastWrite?`„${f.folderName}“ · ${formatBackupTimestamp(f.lastWrite)}`:`„${f.folderName}“`;
+    return;
+  }
   const drive=DriveBackupController.status();
   const disconnected=document.getElementById("backupHubDriveDisconnected");
   const connected=document.getElementById("backupHubDriveConnected");
@@ -24280,6 +24303,7 @@ function wireBackupHubActions(){
 
   const connect=document.getElementById("backupBoardDriveConnectBtn");
   if(connect) JournalEventLifecycle.bind(owner,connect,"click","drive-connect",async()=>{
+    if(!JOURNAL_DRIVE_ENABLED){ await JournalFolderBackup.choose(); refreshBackupHubDriveUi(); BackupBoard.render(); return; }
     await DriveBackupController.connect();
     refreshBackupHubDriveUi();
     BackupBoard.render();
@@ -24287,6 +24311,7 @@ function wireBackupHubActions(){
 
   const save=document.getElementById("backupBoardDriveSaveBtn");
   if(save) JournalEventLifecycle.bind(owner,save,"click","drive-save",async()=>{
+    if(!JOURNAL_DRIVE_ENABLED){ const r=await JournalFolderBackup.writeNow(); toast(r.ok?`Im Ordner gesichert (${r.realTrades} Trades).`:r.reason==="no-real-trades"?"Keine eigenen Trades zum Sichern.":r.reason==="overwrite-guard"?"Nicht gesichert – im Ordner liegen mehr Trades.":"Sichern fehlgeschlagen."); refreshBackupHubDriveUi(); BackupBoard.render(); return; }
     await DriveBackupController.saveNow();
     refreshBackupHubDriveUi();
     BackupBoard.render();
@@ -24294,6 +24319,7 @@ function wireBackupHubActions(){
 
   const load=document.getElementById("backupBoardDriveLoadBtn");
   if(load) JournalEventLifecycle.bind(owner,load,"click","drive-load",async()=>{
+    if(!JOURNAL_DRIVE_ENABLED){ await JournalFolderBackup.restore(); refreshBackupHubDriveUi(); BackupBoard.render(); return; }
     await DriveBackupController.loadNow(true);
     refreshBackupHubDriveUi();
     BackupBoard.render();
@@ -24790,7 +24816,6 @@ function settingsBackupCloudHtml(){
     </div>
     <div class="settings-backup-actions">
       <button type="button" class="btn btn-primary" id="settingsBackupNowBtn">JSON Backup erstellen</button>
-      <button type="button" class="btn" id="settingsDriveActionBtn">${drive.connected?"Drive jetzt sichern":"Google Drive verbinden"}</button>
       <button type="button" class="btn btn-ghost" id="settingsBackupCompactBtn">${board.compact?"Backup Board ausklappen":"Backup Board nur als Icon"}</button>
     </div>
     <div class="settings-backup-thresholds">
@@ -24800,7 +24825,7 @@ function settingsBackupCloudHtml(){
     <div class="settings-backup-note">Die Zähler sind lokal auf diesem Gerät und werden nach einem bestätigten JSON- oder Drive-Backup zurückgesetzt.</div>
     ${folderBackupCardHtml()}
 
-    <details class="settings-deep-dive settings-cloud-details">
+    <details class="settings-deep-dive settings-cloud-details"${JOURNAL_DRIVE_ENABLED?"":" hidden"}>
       <summary><div><strong>Cloud-Weg anzeigen</strong><small>${gate.mode} · technisch vorbereitet, absichtlich nicht verbunden</small></div><span>☁</span></summary>
       <div class="settings-deep-body">${settingsCloudHtml()}</div>
     </details>
@@ -29197,7 +29222,7 @@ function tradeListGrid(area){
   // Mindestbreite und wächst mit dem Fenster mit) — statt als eine große Lücke direkt nach
   // den Kategorien zu stehen. Datum, EOD-Badge, Gewinn/Risiko, RR und Buttons bleiben fest,
   // damit Gewinn/Risiko + RR weiter unmittelbar neben den Buttons sitzen.
-  return `minmax(78px,1.2fr) 76px ${eodExtraCol}${tradeCategoryGrid(area)} ${extraColWidth}64px 122px`;
+  return `minmax(78px,1.2fr) 76px ${eodExtraCol}${tradeCategoryGrid(area)} ${extraColWidth}64px 82px`; // [2026.12.07] nur noch zwei Symbol-Buttons
 }
 function tradeListHeaderHtml(area){
   const catLabels = tradeCategoryColumnsOverview(area).map(c=>`<div class="cat-col-label">${c.label}</div>`).join("");
@@ -29243,8 +29268,8 @@ function tradeListRowHtml(t, cyclePositions){
     ${extraDisplay}
     <div class="trade-r ${rClass}">${rrDisplay}</div>
     <div class="trade-actions">
-      <button class="btn btn-sm" data-edit="${t.id}"><span class="btn-symbol" aria-hidden="true">✎</span><span>Bearbeiten</span></button>
-      <button class="btn-icon-del" data-del="${t.id}" title="Löschen" aria-label="Löschen">🗑</button>
+      <button type="button" class="btn-icon-edit trade-act" data-edit="${t.id}" title="Bearbeiten" aria-label="Bearbeiten">✎</button>
+      <button type="button" class="btn-icon-del trade-act" data-del="${t.id}" title="Löschen" aria-label="Löschen">🗑</button>
     </div>
   </div>`;
 }
@@ -35517,6 +35542,7 @@ const GoogleHubAuthCache = (() => {
      still erneuert (Browser erlaubt Google-Popups nur nach einem Klick).
    - Änderungen ohne Verbindung werden gemerkt und danach automatisch hochgeladen.
    ========================================================================= */
+var JOURNAL_DRIVE_ENABLED = false; // [2026.12.07] Google Drive aus – Ordner-Sicherung ist die Hauptsicherung
 const LS_DRIVE_SNAPFOLDER = "tj_drive_snapfolder_v1";
 const LS_DRIVE_SNAPDAY = "tj_drive_snapday_v1";
 const LS_DRIVE_PENDING = "tj_drive_pending_v1";
@@ -36085,8 +36111,9 @@ const DriveBackupController = (() => {
    Zweites, von Google unabhängiges Sicherheitsnetz: Du wählst EINMAL einen Ordner auf
    deinem PC (ideal: dein "Google Drive"- oder OneDrive-Ordner auf dem Rechner). Danach
    schreibt das Journal nach jeder Änderung automatisch:
-     trading-journal-auto-backup.json            (immer der neueste Stand)
-     Tages-Sicherungen/trading-journal_JJJJ-MM-TT.json   (eine pro Tag, 60 Tage)
+     trading-journal-auto-backup.json                 (immer der neueste Stand, wird ersetzt)
+     Tages-Sicherungen/trading-journal_1-Mo.json … _7-So.json
+       (eine pro Wochentag, wird nach 7 Tagen überschrieben → höchstens 8 Dateien, Speicher bleibt konstant)
    Dateien auf der Festplatte überleben, wenn der Browser seine Daten löscht.
    Nur Chrome/Edge am Computer (File System Access API). Ordner-Zugriff wird in IndexedDB
    gemerkt; nach einem Neustart erneuert der erste Klick im Journal die Erlaubnis.
@@ -36094,7 +36121,7 @@ const DriveBackupController = (() => {
 const JournalFolderBackup = window.JournalFolderBackup = (() => {
   const MAIN="trading-journal-auto-backup.json";
   const SUBDIR="Tages-Sicherungen";
-  const KEEP_DAYS=60;
+  const DAY_NAMES=["7-So","1-Mo","2-Di","3-Mi","4-Do","5-Fr","6-Sa"];
   const DB="tj_folder_backup_v1", STORE="h", HKEY="dir";
   let dir=null;            // FileSystemDirectoryHandle
   let perm="none";         // none | granted | prompt | denied
@@ -36114,7 +36141,7 @@ const JournalFolderBackup = window.JournalFolderBackup = (() => {
   async function idbGet(){ const db=await idb(); return new Promise((res,rej)=>{ const t=db.transaction(STORE).objectStore(STORE).get(HKEY); t.onsuccess=()=>res(t.result||null); t.onerror=()=>rej(t.error); }); }
   async function idbSet(v){ const db=await idb(); return new Promise((res,rej)=>{ const tx=db.transaction(STORE,"readwrite"); v?tx.objectStore(STORE).put(v,HKEY):tx.objectStore(STORE).delete(HKEY); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
 
-  function refreshUI(){ try{ if(typeof renderFolderBackupCard==="function") renderFolderBackupCard(); }catch(e){} }
+  function refreshUI(){ try{ if(typeof renderFolderBackupCard==="function") renderFolderBackupCard(); }catch(e){} try{ refreshBackupHubDriveUi(); }catch(e){} }
 
   async function checkPerm(){
     if(!dir){ perm="none"; return perm; }
@@ -36153,11 +36180,11 @@ const JournalFolderBackup = window.JournalFolderBackup = (() => {
     await w.close();
   }
 
+  // Alte datierte Tagesdateien (Version vom 07.12.) entfernen – ab jetzt nur noch 7 Wochentags-Dateien.
   async function prune(sub){
     const names=[];
     for await (const [name,h] of sub.entries()){ if(h.kind==="file"&&/^trading-journal_\d{4}-\d{2}-\d{2}\.json$/.test(name)) names.push(name); }
-    names.sort().reverse();
-    for(const n of names.slice(KEEP_DAYS)){ try{ await sub.removeEntry(n); }catch(e){} }
+    for(const n of names){ try{ await sub.removeEntry(n); }catch(e){} }
   }
 
   async function writeNow(opts){
@@ -36180,8 +36207,7 @@ const JournalFolderBackup = window.JournalFolderBackup = (() => {
       const content=JSON.stringify(payload);
       await writeFile(dir,MAIN,content);
       const sub=await dir.getDirectoryHandle(SUBDIR,{create:true});
-      const d=new Date(), pad=n=>String(n).padStart(2,"0");
-      await writeFile(sub,`trading-journal_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`,content);
+      await writeFile(sub,`trading-journal_${DAY_NAMES[new Date().getDay()]}.json`,content);
       prune(sub).catch(()=>{});
       lastReal=localReal; lastWrite=Date.now(); lastError=null; conflict=null;
       try{ localStorage.setItem("tj_folder_backup_last_v1",String(lastWrite)); }catch(e){}
@@ -36290,7 +36316,7 @@ function folderBackupCardHtml(){
     folderLine="Nur in Chrome oder Edge am Computer verfügbar.";
     folderBtns="";
   }else if(!f.configured){
-    folderLine="Noch kein Ordner gewählt. Tipp: deinen „Google Drive“- oder OneDrive-Ordner auf dem PC wählen.";
+    folderLine="Noch kein Ordner gewählt. Sichert nach jeder Änderung automatisch: 1 aktuelle Datei + 7 Tages-Sicherungen (Mo–So, werden wöchentlich überschrieben). Tipp: deinen Google-Drive- oder OneDrive-Ordner auf dem PC wählen.";
     folderBtns=`<button type="button" class="btn btn-primary" id="folderBackupChooseBtn">Ordner wählen</button>`;
   }else{
     folderLine = f.conflict ? `⚠ pausiert – im Ordner ${f.conflict.folderReal} Trades, im Browser ${f.conflict.localReal}`
@@ -36305,9 +36331,9 @@ function folderBackupCardHtml(){
       <div><strong>Auto-Sicherung in Ordner</strong><small>${folderLine}</small></div>
       <div class="settings-autobackup-btns">${folderBtns}</div>
     </div>
-    <div class="settings-autobackup-row">
+    ${JOURNAL_DRIVE_ENABLED?`<div class="settings-autobackup-row">
       <div><strong>Google Drive</strong><small>${driveLine}</small></div>
-    </div>
+    </div>`:""}
   </div>`;
 }
 function renderFolderBackupCard(){
@@ -36429,7 +36455,9 @@ async function bootJournalApp(){
   JournalTaskScheduler.idle("cold:media-maintenance",()=>MediaManager.maintenance(),1200);
   // [2026.12.06] Browser bitten, die Journal-Daten nicht automatisch zu löschen (Speicherdruck/Aufräumen).
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().then(ok=>console.info("Dauerhafter Browser-Speicher:",ok?"gewährt":"nicht gewährt")).catch(()=>{}); }catch(e){}
-  JournalTaskScheduler.idle("cold:drive-init",()=>DriveBackupController.init(),800);
+  // [2026.12.07] Google Drive abgeschaltet (Wunsch Julian): Browser-Anmeldung hält max. ~1 Std.
+  // Hauptsicherung ist jetzt die Ordner-Sicherung. Zum Reaktivieren: JOURNAL_DRIVE_ENABLED=true.
+  if(typeof JOURNAL_DRIVE_ENABLED!=="undefined"&&JOURNAL_DRIVE_ENABLED) JournalTaskScheduler.idle("cold:drive-init",()=>DriveBackupController.init(),800);
   JournalTaskScheduler.idle("cold:folder-backup-init",()=>JournalFolderBackup.init(),1200);
   JournalTaskScheduler.idle("cold:health-audit",()=>JournalHealth.run(),2400);
   JournalTaskScheduler.interval("backup-board-clock",()=>BackupBoard.render(),600000);
